@@ -1,11 +1,10 @@
-
-name: SATHI AI Android Build
+name: SATHI AI 3.0 Android Build
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'SATHI-AI-FINAL-SOURCE.zip'
+      - 'SATHI-AI-3.0-GITHUB-READY.zip'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -13,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build SATHI-AI 3.0 APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -23,14 +22,17 @@ jobs:
 
       - name: Verify source ZIP
         run: |
-          test -f SATHI-AI-FINAL-SOURCE.zip
-          unzip -tq SATHI-AI-FINAL-SOURCE.zip
+          set -e
+          ZIP="SATHI-AI-3.0-GITHUB-READY.zip"
+          test -f "$ZIP"
+          unzip -tq "$ZIP"
           echo "ZIP verification passed."
 
       - name: Extract source
         run: |
+          set -e
           mkdir -p "$RUNNER_TEMP/sathi-source"
-          unzip -q SATHI-AI-FINAL-SOURCE.zip \
+          unzip -q SATHI-AI-3.0-GITHUB-READY.zip \
             -d "$RUNNER_TEMP/sathi-source"
 
           test -f "$RUNNER_TEMP/sathi-source/SATHI-AI/gradlew"
@@ -39,38 +41,45 @@ jobs:
       - name: Normalize source timestamps
         working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
         run: |
-          find . -type f -not -path './.git/*' -exec touch {} +
-          find . -type d -not -path './.git*' -exec touch {} +
-          echo "Source timestamps normalized."
+          find . -type f -exec touch {} +
+          find . -type d -exec touch {} +
 
-      - name: Remove stale native build files
+      - name: Remove stale build files
         working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
         run: |
           rm -rf app/.cxx
           rm -rf app/build
+          rm -rf .gradle
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
       - name: Accept Android licenses
         run: |
-          yes | sdkmanager --licenses
+          yes | sdkmanager --licenses || true
 
       - name: Install Android NDK
         run: |
           sdkmanager --install "ndk;26.1.10909125"
 
+      - name: Verify Android tools
+        run: |
+          java -version
+          sdkmanager --list_installed
+          echo "Android tools ready."
+
       - name: Build and test
         working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
 
       - name: Verify APK
         run: |
@@ -79,10 +88,10 @@ jobs:
           ls -lh "$APK"
           echo "APK generated successfully."
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SATHI-AI-Debug-APK
+          name: SATHI-AI-3.0-Debug-APK
           path: ${{ runner.temp }}/sathi-source/SATHI-AI/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
