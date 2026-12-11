@@ -25,18 +25,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify and extract source ZIP
+      - name: Validate source ZIP (lists what exists if it is missing)
         shell: bash
         run: |
           set -euo pipefail
-          test -f "$ZIP" || { echo "::error::$ZIP not found"; exit 1; }
+          echo "Branch: ${GITHUB_REF_NAME}  Commit: ${GITHUB_SHA}"
+          echo "ZIP files in this checkout (any folder):"
+          find . -path ./.git -prune -o -type f -iname '*.zip' -print | sort || true
+          echo "Repository root:"; ls -la
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Expected '$ZIP' at the repository root of branch ${GITHUB_REF_NAME}. See the list above. Upload that exact file to this branch, or change env.ZIP in this workflow. No other ZIP is used automatically."
+            exit 1
+          fi
           unzip -tq "$ZIP"
-          mkdir -p "$RUNNER_TEMP/sathi-source"
-          unzip -q "$ZIP" -d "$RUNNER_TEMP/sathi-source"
-          # ROOT-CAUSE FIX: unzip keeps the ZIP's file times. Any input newer than the runner's
-          # clock makes Ninja think build.ninja is always out of date ("still dirty after 100
-          # tries"). Give every extracted file the current time.
-          find "$RUNNER_TEMP/sathi-source" -exec touch {} +
+
+      - name: Extract source ZIP into the temporary directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEST="$RUNNER_TEMP/sathi-source"
+          mkdir -p "$DEST"
+          # Refuse archives with absolute paths or ".." entries.
+          if unzip -Z1 "$ZIP" | grep -E '^/|(^|/)\.\.(/|$)'; then
+            echo "::error::Unsafe path inside ZIP"; exit 1
+          fi
+          unzip -q "$ZIP" -d "$DEST"
+          # ROOT-CAUSE FIX for "build.ninja still dirty": unzip keeps the ZIP's file times; inputs
+          # newer than the runner clock make Ninja regenerate forever. Reset to the current time.
+          find "$DEST" -exec touch {} +
 
       - name: Locate Android project
         id: project
