@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'SATHI-AI-3.0-GITHUB-READY-FIXED-3.zip'
+      - 'SATHI-AI-FINAL-SOURCE.zip'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      ZIP: SATHI-AI-3.0-GITHUB-READY-FIXED-3.zip
+      ZIP: SATHI-AI-FINAL-SOURCE.zip
     steps:
       - uses: actions/checkout@v4
 
