@@ -1,18 +1,25 @@
+
 name: SATHI AI 3.0 Android Build
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
-      - 'SATHI-AI-3.0-GITHUB-READY.zip'
+      - 'SATHI-AI-3.0-GITHUB-READY-FIXED.zip'
       - '.github/workflows/android-build.yml'
 
 permissions:
   contents: read
 
+concurrency:
+  group: sathi-ai-android-build
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build SATHI-AI 3.0 APK
+    name: Build and Test SATHI-AI 3.0
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -23,8 +30,8 @@ jobs:
       - name: Verify source ZIP
         shell: bash
         run: |
-          set -e
-          ZIP="SATHI-AI-3.0-GITHUB-READY.zip"
+          set -euo pipefail
+          ZIP="SATHI-AI-3.0-GITHUB-READY-FIXED.zip"
 
           if [ ! -f "$ZIP" ]; then
             echo "::error::Source ZIP not found: $ZIP"
@@ -37,72 +44,38 @@ jobs:
       - name: Extract source ZIP
         shell: bash
         run: |
-          set -e
-
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sathi-source"
 
-          unzip -q SATHI-AI-3.0-GITHUB-READY.zip \
+          unzip -q SATHI-AI-3.0-GITHUB-READY-FIXED.zip \
             -d "$RUNNER_TEMP/sathi-source"
 
           echo "Source extracted."
-          find "$RUNNER_TEMP/sathi-source" \
-            -maxdepth 3 -name gradlew -print
 
-      - name: Locate Gradle project
+      - name: Locate Android project
         id: project
         shell: bash
         run: |
-          set -e
-
+          set -euo pipefail
           SOURCE="$RUNNER_TEMP/sathi-source"
 
-          GRADLEW=$(find "$SOURCE" \
-            -type f -name gradlew -print -quit)
+          GRADLEW=$(find "$SOURCE" -type f \
+            -name gradlew -print -quit)
 
           if [ -z "$GRADLEW" ]; then
-            echo "::error::gradlew not found in source ZIP."
+            echo "::error::gradlew not found."
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
+          PROJECT_DIR="$(dirname "$GRADLEW")"
 
-          if [ ! -d "$PROJECT_DIR/app" ]; then
-            echo "::error::Android app directory not found."
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/settings.gradle.kts" ] && \
-             [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
-            echo "::error::Gradle settings file not found."
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ] && \
-             [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "::error::App Gradle build file not found."
-            exit 1
-          fi
+          test -d "$PROJECT_DIR/app"
+          test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties"
 
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Gradle project located: $PROJECT_DIR"
+          echo "Project: $PROJECT_DIR"
 
-      - name: Normalize source timestamps
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          find . -type f -exec touch {} +
-          find . -type d -exec touch {} +
-          echo "Timestamps normalized."
-
-      - name: Remove stale build files
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          rm -rf app/.cxx
-          rm -rf app/build
-          rm -rf .gradle
-
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -121,26 +94,26 @@ jobs:
         run: |
           sdkmanager --install "ndk;26.1.10909125"
 
-      - name: Verify Android environment
+      - name: Verify environment
         shell: bash
         run: |
           java -version
           echo "ANDROID_HOME=$ANDROID_HOME"
           sdkmanager --list_installed
-          echo "Android environment ready."
 
-      - name: Verify Gradle wrapper
+      - name: Prepare Gradle
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          test -f gradle/wrapper/gradle-wrapper.properties
-          echo "Gradle wrapper verified."
+          rm -rf app/build app/.cxx .gradle
 
-      - name: Build and test Android project
+      - name: Build and run unit tests
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
+          set -euo pipefail
           ./gradlew \
             --no-daemon \
             --stacktrace \
@@ -149,23 +122,35 @@ jobs:
             assembleDebug
 
       - name: Verify APK
+        id: apk
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
 
-          if [ ! -f "$APK" ]; then
-            echo "::error::APK was not generated."
+          if [ ! -s "$APK" ]; then
+            echo "::error::APK missing or empty."
             exit 1
           fi
 
           ls -lh "$APK"
           echo "APK verification passed."
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SATHI-AI-3.0-Debug-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build summary
+        if: always()
+        shell: bash
+        run: |
+          echo "## SATHI-AI 3.0 Build" >> "$GITHUB_STEP_SUMMARY"
+          echo "Workflow: $GITHUB_WORKFLOW" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          
