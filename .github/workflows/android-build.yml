@@ -15,6 +15,7 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -23,15 +24,30 @@ jobs:
       - name: Verify source ZIP
         run: |
           test -f SATHI-AI-FINAL-SOURCE.zip
-          echo "Source ZIP found."
+          unzip -tq SATHI-AI-FINAL-SOURCE.zip
+          echo "ZIP verification passed."
 
-      - name: Extract source ZIP
+      - name: Extract source
         run: |
           mkdir -p "$RUNNER_TEMP/sathi-source"
           unzip -q SATHI-AI-FINAL-SOURCE.zip \
             -d "$RUNNER_TEMP/sathi-source"
+
           test -f "$RUNNER_TEMP/sathi-source/SATHI-AI/gradlew"
-          echo "Source extracted successfully."
+          test -f "$RUNNER_TEMP/sathi-source/SATHI-AI/app/build.gradle.kts"
+
+      - name: Normalize source timestamps
+        working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
+        run: |
+          find . -type f -not -path './.git/*' -exec touch {} +
+          find . -type d -not -path './.git*' -exec touch {} +
+          echo "Source timestamps normalized."
+
+      - name: Remove stale native build files
+        working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
+        run: |
+          rm -rf app/.cxx
+          rm -rf app/build
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -42,30 +58,31 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Accept Android licenses
+        run: |
+          yes | sdkmanager --licenses
+
       - name: Install Android NDK
         run: |
           sdkmanager --install "ndk;26.1.10909125"
 
-      - name: Accept Android licenses
-        run: |
-          yes | sdkmanager --licenses || true
-
-      - name: Build and test SATHI AI
+      - name: Build and test
         working-directory: ${{ runner.temp }}/sathi-source/SATHI-AI
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
 
       - name: Verify APK
         run: |
-          test -f "$RUNNER_TEMP/sathi-source/SATHI-AI/app/build/outputs/apk/debug/app-debug.apk"
-          ls -lh "$RUNNER_TEMP/sathi-source/SATHI-AI/app/build/outputs/apk/debug/app-debug.apk"
+          APK="$RUNNER_TEMP/sathi-source/SATHI-AI/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+          echo "APK generated successfully."
 
-      - name: Upload debug APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SATHI-AI-Debug-APK
           path: ${{ runner.temp }}/sathi-source/SATHI-AI/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
