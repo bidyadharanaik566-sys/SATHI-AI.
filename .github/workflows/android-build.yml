@@ -1,11 +1,11 @@
-name: SATHI AI 3.0 Android Build
+name: SATHI AI 4.0 Stage 1 Android Build
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'SATHI-AI-FINAL-SOURCE.zip'
+      - 'SATHI-AI-4.0-STAGE1.zip'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -17,11 +17,11 @@ concurrency:
 
 jobs:
   build:
-    name: Build and Test SATHI-AI 3.0
+    name: Build and Test SATHI AI 4.0 Stage 1
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      ZIP: SATHI-AI-FINAL-SOURCE.zip
+      ZIP: SATHI-AI-4.0-STAGE1.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -110,7 +110,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SATHI-AI-3.0-Debug-APK
+          name: SATHI-AI-4.0-Stage1-Debug-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
